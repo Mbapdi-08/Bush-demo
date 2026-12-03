@@ -29,3 +29,6 @@ Posts, activities and demo bookings persist in localStorage on this browser.
 - Use fake test accounts and data only. This is not production-ready for youth/member information.
 - Admin role must be promoted manually in SQL. Never allow public sign-up to grant admin.
 - Supabase mode is configured via environment variables; this project does not provision or link a Supabase project automatically.
+
+# Bush-demo
+demo side av bush (før hoved siden) 
