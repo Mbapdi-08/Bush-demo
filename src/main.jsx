@@ -525,25 +525,10 @@ async function authSubmit(e) {
               <span>Et fellesskap for ungdom</span>
             </div>
           </section>
-          <section className="intro-section">
-            <div className="intro-label">01 / OM BUSH</div>
-            <div className="intro-main">
-              <h2>
-                Mer enn bare
-                <br />
-                <span>et sted å henge.</span>
-              </h2>
-              <p>
-                Vi er et ungdomssted med rom for gaming, musikk, film, aktivitet
-                og folk. Kom som du er, finn noe du liker, eller prøv noe helt
-                nytt.
-              </p>
-            </div>
-          </section>
           <section className="rooms-section">
             <div className="section-head">
               <div>
-                <span className="eyebrow">02 / FINN DIN GREIE</span>
+                <span className="eyebrow">01 / FINN DIN GREIE</span>
                 <h2>Hva har du lyst til?</h2>
               </div>
               <span className="muted">Seks rom. Masse muligheter.</span>
@@ -555,7 +540,7 @@ async function authSubmit(e) {
                   key={r[0]}
                   onClick={() => {
                     setRoom({ title: r[0], desc: r[1] });
-                    setModal("room");
+                    go("room");
                   }}
                 >
                   <span className="room-number">
@@ -573,7 +558,7 @@ async function authSubmit(e) {
           <section className="news-home">
             <div className="section-head">
               <div>
-                <span className="eyebrow">03 / SISTE FRA BUSH</span>
+                <span className="eyebrow">02 / SISTE FRA BUSH</span>
                 <h2>Nyheter</h2>
               </div>
               <button className="text-link" onClick={() => go("news")}>
@@ -589,38 +574,6 @@ async function authSubmit(e) {
                   </div>
                   <h3>{p.title}</h3>
                   <p>{p.body}</p>
-                </article>
-              ))}
-            </div>
-          </section>
-          <section className="event-preview">
-            <div>
-              <span className="eyebrow">04 / PÅ PROGRAMMET</span>
-              <h2>
-                Det skjer
-                <br />
-                <em>hos oss.</em>
-              </h2>
-            </div>
-            <div className="event-list">
-              {events.slice(0, 3).map((ev) => (
-                <article key={ev.id}>
-                  <div className="event-date">
-                    <CalendarDays size={17} />
-                    <span>{ev.event_date}</span>
-                  </div>
-                  <div>
-                    <h3>{ev.title}</h3>
-                    <p>
-                      {ev.room} · {ev.event_time}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => go("events")}
-                    aria-label="Se aktivitet"
-                  >
-                    <ArrowUpRight />
-                  </button>
                 </article>
               ))}
             </div>
@@ -650,7 +603,7 @@ async function authSubmit(e) {
                 key={r[0]}
                 onClick={() => {
                   setRoom({ title: r[0], desc: r[1] });
-                  setModal("room");
+                  go("room");
                 }}
               >
                 <span className="room-number">
@@ -663,6 +616,42 @@ async function authSubmit(e) {
                 </span>
               </button>
             ))}
+          </div>
+        </section>
+      )}
+      {page === "room" && (
+        <section className="page-section">
+          <div className="eyebrow">BUSH · ROM</div>
+          <h1>
+            {room?.title || "Rom"}
+          </h1>
+          <p className="page-intro">{room?.desc}</p>
+          <div className="event-list full-events">
+            {events.filter((ev) => ev.room === room?.title).length === 0 && (
+              <p className="muted">Ingen planlagte aktiviteter her ennå.</p>
+            )}
+            {events
+              .filter((ev) => ev.room === room?.title)
+              .map((ev) => (
+                <article key={ev.id}>
+                  <div className="event-date">
+                    <CalendarDays size={17} />
+                    <span>{ev.event_date}</span>
+                  </div>
+                  <div>
+                    <h3>{ev.title}</h3>
+                    <p>
+                      {ev.room} · {ev.event_time}
+                      {supabase && attendanceCounts[ev.id] !== undefined && (
+                        <> · {attendanceCounts[ev.id]} påmeldt</>
+                      )}
+                    </p>
+                  </div>
+                  <button onClick={() => book(ev)} aria-label="Meld deg på">
+                    <ArrowUpRight />
+                  </button>
+                </article>
+              ))}
           </div>
         </section>
       )}
@@ -1079,22 +1068,7 @@ async function authSubmit(e) {
                     : "Demo-admin: admin@bush.demo / demo1234. Andre kontoer er lokale demo-brukere."}
                 </div>
               </>
-            ) : (
-              <>
-                <span className="eyebrow">BUSH · ROM</span>
-                <h2>{room?.title}</h2>
-                <p>{room?.desc}</p>
-                <button
-                  className="button button-orange"
-                  onClick={() => {
-                    go("events");
-                    setModal("");
-                  }}
-                >
-                  Se aktiviteter <ArrowUpRight />
-                </button>
-              </>
-            )}
+            ) : null}
           </div>
         </div>
       )}
