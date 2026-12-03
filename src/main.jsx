@@ -76,6 +76,18 @@ const getLocal = (key, fallback) => {
     return fallback;
   }
 };
+function ageFromBirthDate(birthDateStr) {
+  if (!birthDateStr) return null;
+  const birth = new Date(birthDateStr);
+  if (Number.isNaN(birth.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const beforeBirthdayThisYear =
+    now.getMonth() < birth.getMonth() ||
+    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate());
+  if (beforeBirthdayThisYear) age -= 1;
+  return age;
+}
 function App() {
   const [page, setPage] = useState("home"),
     [user, setUser] = useState(null),
@@ -91,8 +103,17 @@ function App() {
       getLocal("bush_events", initialEvents),
     ),
     [bookings, setBookings] = useState(() => getLocal("bush_bookings", []));
-  const [email, setEmail] = useState("admin@bush.demo"),
-    [password, setPassword] = useState("demo1234"),
+  const [attendanceCounts, setAttendanceCounts] = useState({}),
+    [rosterOpenId, setRosterOpenId] = useState(null),
+    [roster, setRoster] = useState([]);
+  const [email, setEmail] = useState(supabase ? "" : "admin@bush.demo"),
+    [password, setPassword] = useState(supabase ? "" : "demo1234"),
+    [fullName, setFullName] = useState(""),
+    [birthDate, setBirthDate] = useState(""),
+    [phone, setPhone] = useState(""),
+    [guardianName, setGuardianName] = useState(""),
+    [guardianPhone, setGuardianPhone] = useState(""),
+    [guardianConsent, setGuardianConsent] = useState(false),
     [postTitle, setPostTitle] = useState(""),
     [postBody, setPostBody] = useState(""),
     [eventTitle, setEventTitle] = useState(""),
@@ -100,6 +121,8 @@ function App() {
     [eventDate, setEventDate] = useState("2026-12-10"),
     [eventTime, setEventTime] = useState("18:00");
   const isAdmin = user?.role === "admin";
+  const signupAge = ageFromBirthDate(birthDate);
+  const signupIsMinor = signupAge !== null && signupAge < 18;
   const say = (message) => {
     setToast(message);
     setTimeout(() => setToast(""), 2800);
@@ -116,6 +139,19 @@ function App() {
   useEffect(() => {
     localStorage.setItem("bush_bookings", JSON.stringify(bookings));
   }, [bookings]);
+  async function loadAttendanceCounts() {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from("activity_attendance_counts")
+      .select("*");
+    if (!error && data) {
+      const map = {};
+      data.forEach((c) => {
+        map[c.activity_id] = c.attendee_count;
+      });
+      setAttendanceCounts(map);
+    }
+  }
   useEffect(() => {
     if (!supabase) return;
     (async () => {
@@ -130,8 +166,18 @@ function App() {
         .select("*")
         .order("event_date", { ascending: true });
       if (!ev.error && ev.data) setEvents(ev.data);
+      loadAttendanceCounts();
     })();
   }, []);
+
+function resetSignupFields() {
+  setFullName("");
+  setBirthDate("");
+  setPhone("");
+  setGuardianName("");
+  setGuardianPhone("");
+  setGuardianConsent(false);
+}
 
 async function authSubmit(e) {
   e.preventDefault();
@@ -140,35 +186,67 @@ async function authSubmit(e) {
     try {
       let result;
 
-      if (authMode === "signup")
-        result = await supabase.auth.signUp({ email, password });
-      else
-        result = await supabase.auth.signInWithPassword({ email, password });
+      if (authMode === "signup") {
+        if (!fullName.trim() || !birthDate || !phone.trim()) {
+          say("Fyll ut fullt navn, fødselsdato og telefonnummer");
+          return;
+        }
+        if (signupIsMinor && (!guardianName.trim() || !guardianPhone.trim() || !guardianConsent)) {
+          say(
+            "Siden medlemmet er under 18 år må foresatt sitt navn, telefon og digitale samtykke fylles ut",
+          );
+          return;
+        }
+        result = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: fullName.trim(),
+              birth_date: birthDate,
+              phone: phone.trim(),
+              guardian_name: signupIsMinor ? guardianName.trim() : null,
+              guardian_phone: signupIsMinor ? guardianPhone.trim() : null,
+              guardian_consent: signupIsMinor ? guardianConsent : false,
+            },
+          },
+        });
+      } else result = await supabase.auth.signInWithPassword({ email, password });
 
       if (result.error) throw result.error;
 
       if (authMode === "signup") {
-        say("Konto opprettet. Bekreft e-posten hvis Supabase ber om det.");
-        return;
+        resetSignupFields();
+        say(
+          result.data.session
+            ? "Konto opprettet og du er logget inn."
+            : "Konto opprettet. Bekreft e-posten din for å logge inn.",
+        );
+        if (!result.data.session) {
+          setModal("");
+          return;
+        }
       }
 
       const authUser = result.data.user;
       const profile = await supabase
         .from("profiles")
-        .select("role,display_name")
+        .select("role,full_name,phone,birth_date")
         .eq("id", authUser.id)
         .single();
 
       setUser({
         id: authUser.id,
         email: authUser.email,
-        name: profile.data?.display_name || authUser.email.split("@")[0],
+        name: profile.data?.full_name || authUser.email.split("@")[0],
         role: profile.data?.role || "member",
+        phone: profile.data?.phone,
+        birthDate: profile.data?.birth_date,
       });
 
       setPage("profile");
       setModal("");
-      say("Logget inn");
+      if (authMode === "login") say("Logget inn");
       return;
     } catch (err) {
       say(err.message || "Innlogging feilet");
@@ -193,7 +271,8 @@ async function authSubmit(e) {
     setModal("");
     say("Logget inn som demo-admin");
   } else if (authMode === "signup") {
-    setUser({ email, name: email.split("@")[0], role: "member" });
+    setUser({ email, name: fullName.trim() || email.split("@")[0], role: "member" });
+    resetSignupFields();
     setPage("profile");
     setModal("");
     say("Demo-medlemskonto opprettet");
@@ -322,7 +401,29 @@ async function authSubmit(e) {
       }
     }
     setBookings([...bookings, ev.id]);
+    if (supabase)
+      setAttendanceCounts((prev) => ({
+        ...prev,
+        [ev.id]: (prev[ev.id] || 0) + 1,
+      }));
     say("Du er påmeldt: " + ev.title);
+  }
+  async function toggleRoster(ev) {
+    if (!supabase || !isAdmin) return;
+    if (rosterOpenId === ev.id) {
+      setRosterOpenId(null);
+      return;
+    }
+    const { data, error } = await supabase
+      .from("activity_bookings")
+      .select("user_id, profiles(full_name, phone, guardian_name, guardian_phone)")
+      .eq("activity_id", ev.id);
+    if (error) {
+      say("Kunne ikke hente påmeldte: " + error.message);
+      return;
+    }
+    setRoster(data || []);
+    setRosterOpenId(ev.id);
   }
   const nav = [
     ["Hjem", "home"],
@@ -605,6 +706,9 @@ async function authSubmit(e) {
                   <h3>{ev.title}</h3>
                   <p>
                     {ev.room} · {ev.event_time}
+                    {supabase && attendanceCounts[ev.id] !== undefined && (
+                      <> · {attendanceCounts[ev.id]} påmeldt</>
+                    )}
                   </p>
                 </div>
                 <button onClick={() => book(ev)} aria-label="Meld deg på">
@@ -666,6 +770,8 @@ async function authSubmit(e) {
                 <h2>{user?.name || user?.email}</h2>
                 <p>
                   {user?.email} · {isAdmin ? "Administrator" : "Medlem"}
+                  {user?.phone ? ` · ${user.phone}` : ""}
+                  {user?.birthDate ? ` · f. ${user.birthDate}` : ""}
                 </p>
               </div>
             </div>
@@ -777,7 +883,7 @@ async function authSubmit(e) {
                     <input
                       type="time"
                       value={eventTime}
-                      onChange={(e) => setEventTime(e)}
+                      onChange={(e) => setEventTime(e.target.value)}
                       required
                     />
                   </div>
@@ -789,19 +895,52 @@ async function authSubmit(e) {
               <div className="admin-posts">
                 <h3>Aktiviteter ({events.length})</h3>
                 {events.map((ev) => (
-                  <div className="admin-post" key={ev.id}>
-                    <div>
-                      <b>{ev.title}</b>
-                      <p>
-                        {ev.event_date} · {ev.event_time} · {ev.room}
-                      </p>
+                  <div className="admin-post admin-post-event" key={ev.id}>
+                    <div className="admin-post-row">
+                      <div>
+                        <b>{ev.title}</b>
+                        <p>
+                          {ev.event_date} · {ev.event_time} · {ev.room}
+                          {supabase && attendanceCounts[ev.id] !== undefined && (
+                            <> · {attendanceCounts[ev.id]} påmeldt</>
+                          )}
+                        </p>
+                      </div>
+                      <div className="admin-post-actions">
+                        {supabase && (
+                          <button
+                            className="text-link"
+                            onClick={() => toggleRoster(ev)}
+                          >
+                            {rosterOpenId === ev.id
+                              ? "Lukk liste"
+                              : "Se påmeldte"}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => deleteEvent(ev)}
+                          aria-label="Slett aktivitet"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      onClick={() => deleteEvent(ev)}
-                      aria-label="Slett aktivitet"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {rosterOpenId === ev.id && (
+                      <div className="roster-list">
+                        {roster.length === 0 && (
+                          <p className="muted">Ingen påmeldte ennå.</p>
+                        )}
+                        {roster.map((r) => (
+                          <p key={r.user_id}>
+                            {r.profiles?.full_name || "(ukjent navn)"}
+                            {r.profiles?.phone ? ` · ${r.profiles.phone}` : ""}
+                            {r.profiles?.guardian_name
+                              ? ` · Foresatt: ${r.profiles.guardian_name} (${r.profiles.guardian_phone || "ingen telefon"})`
+                              : ""}
+                          </p>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -828,7 +967,7 @@ async function authSubmit(e) {
             </button>
             {modal === "auth" ? (
               <>
-                <span className="eyebrow">DEMO-PROFIL</span>
+                <span className="eyebrow">MEDLEMSKAP</span>
                 <h2>{authMode === "login" ? "Logg inn" : "Bli medlem"}</h2>
                 <div className="auth-switch">
                   <button
@@ -845,6 +984,36 @@ async function authSubmit(e) {
                   </button>
                 </div>
                 <form className="auth-form" onSubmit={authSubmit}>
+                  {authMode === "signup" && (
+                    <>
+                      <label>
+                        Fullt navn
+                        <input
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Fødselsdato
+                        <input
+                          type="date"
+                          value={birthDate}
+                          onChange={(e) => setBirthDate(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Telefonnummer
+                        <input
+                          type="tel"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          required
+                        />
+                      </label>
+                    </>
+                  )}
                   <label>
                     E-post
                     <input
@@ -864,14 +1033,49 @@ async function authSubmit(e) {
                       minLength={6}
                     />
                   </label>
+                  {authMode === "signup" && signupIsMinor && (
+                    <div className="guardian-box">
+                      <p className="guardian-note">
+                        Siden medlemmet er under 18 år må en foresatt bekrefte
+                        medlemskapet digitalt her.
+                      </p>
+                      <label>
+                        Foresatt – fullt navn
+                        <input
+                          value={guardianName}
+                          onChange={(e) => setGuardianName(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Foresatt – telefonnummer
+                        <input
+                          type="tel"
+                          value={guardianPhone}
+                          onChange={(e) => setGuardianPhone(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="guardian-consent">
+                        <input
+                          type="checkbox"
+                          checked={guardianConsent}
+                          onChange={(e) => setGuardianConsent(e.target.checked)}
+                          required
+                        />
+                        Jeg er foresatt og samtykker digitalt til at{" "}
+                        {fullName.trim() || "medlemmet"} blir medlem av BUSH.
+                      </label>
+                    </div>
+                  )}
                   <button className="button button-orange" type="submit">
-                    {authMode === "login" ? "Logg inn" : "Opprett demo-konto"}{" "}
+                    {authMode === "login" ? "Logg inn" : "Opprett konto"}{" "}
                     <ArrowUpRight />
                   </button>
                 </form>
                 <div className="demo-hint">
                   {supabase
-                    ? "Supabase-innlogging er aktiv. Admin-rollen må settes i databasen."
+                    ? "Innlogging går via Supabase. Admin-rollen må settes manuelt i databasen."
                     : "Demo-admin: admin@bush.demo / demo1234. Andre kontoer er lokale demo-brukere."}
                 </div>
               </>
