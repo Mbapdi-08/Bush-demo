@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { supabase } from "./supabase";
+import { api, hasApi } from "./api";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -106,8 +106,8 @@ function App() {
   const [attendanceCounts, setAttendanceCounts] = useState({}),
     [rosterOpenId, setRosterOpenId] = useState(null),
     [roster, setRoster] = useState([]);
-  const [email, setEmail] = useState(supabase ? "" : "admin@bush.demo"),
-    [password, setPassword] = useState(supabase ? "" : "demo1234"),
+  const [email, setEmail] = useState(hasApi ? "" : "admin@bush.demo"),
+    [password, setPassword] = useState(hasApi ? "" : "demo1234"),
     [fullName, setFullName] = useState(""),
     [birthDate, setBirthDate] = useState(""),
     [phone, setPhone] = useState(""),
@@ -140,33 +140,42 @@ function App() {
     localStorage.setItem("bush_bookings", JSON.stringify(bookings));
   }, [bookings]);
   async function loadAttendanceCounts() {
-    if (!supabase) return;
-    const { data, error } = await supabase
-      .from("activity_attendance_counts")
-      .select("*");
-    if (!error && data) {
+    if (!hasApi) return;
+    try {
+      const data = await api.getAttendanceCounts();
       const map = {};
       data.forEach((c) => {
         map[c.activity_id] = c.attendee_count;
       });
       setAttendanceCounts(map);
+    } catch {
+      // attendance counts are a nice-to-have; ignore failures here
     }
   }
   useEffect(() => {
-    if (!supabase) return;
+    if (!hasApi) return;
     (async () => {
-      const { data, error } = await supabase
-        .from("news_posts")
-        .select("*")
-        .eq("published", true)
-        .order("created_at", { ascending: false });
-      if (!error && data) setPosts(data);
-      const ev = await supabase
-        .from("activities")
-        .select("*")
-        .order("event_date", { ascending: true });
-      if (!ev.error && ev.data) setEvents(ev.data);
-      loadAttendanceCounts();
+      try {
+        setPosts(await api.getNews());
+        setEvents(await api.getActivities());
+        loadAttendanceCounts();
+      } catch (err) {
+        say(err.message || "Kunne ikke laste data fra serveren");
+      }
+      try {
+        const { user: me } = await api.me();
+        setUser({
+          id: me.id,
+          email: me.email,
+          name: me.full_name || me.email.split("@")[0],
+          role: me.role,
+          phone: me.phone,
+          birthDate: me.birth_date,
+        });
+        setBookings(await api.getMyBookings());
+      } catch {
+        // not logged in — stay on the public pages
+      }
     })();
   }, []);
 
@@ -182,7 +191,7 @@ function resetSignupFields() {
 async function authSubmit(e) {
   e.preventDefault();
 
-  if (supabase) {
+  if (hasApi) {
     try {
       let result;
 
@@ -197,52 +206,32 @@ async function authSubmit(e) {
           );
           return;
         }
-        result = await supabase.auth.signUp({
+        result = await api.signup({
           email,
           password,
-          options: {
-            data: {
-              full_name: fullName.trim(),
-              birth_date: birthDate,
-              phone: phone.trim(),
-              guardian_name: signupIsMinor ? guardianName.trim() : null,
-              guardian_phone: signupIsMinor ? guardianPhone.trim() : null,
-              guardian_consent: signupIsMinor ? guardianConsent : false,
-            },
-          },
+          full_name: fullName.trim(),
+          birth_date: birthDate,
+          phone: phone.trim(),
+          guardian_name: signupIsMinor ? guardianName.trim() : null,
+          guardian_phone: signupIsMinor ? guardianPhone.trim() : null,
+          guardian_consent: signupIsMinor ? guardianConsent : false,
         });
-      } else result = await supabase.auth.signInWithPassword({ email, password });
-
-      if (result.error) throw result.error;
-
-      if (authMode === "signup") {
         resetSignupFields();
-        say(
-          result.data.session
-            ? "Konto opprettet og du er logget inn."
-            : "Konto opprettet. Bekreft e-posten din for å logge inn.",
-        );
-        if (!result.data.session) {
-          setModal("");
-          return;
-        }
+        say("Konto opprettet og du er logget inn.");
+      } else {
+        result = await api.login(email, password);
       }
 
-      const authUser = result.data.user;
-      const profile = await supabase
-        .from("profiles")
-        .select("role,full_name,phone,birth_date")
-        .eq("id", authUser.id)
-        .single();
-
+      const u = result.user;
       setUser({
-        id: authUser.id,
-        email: authUser.email,
-        name: profile.data?.full_name || authUser.email.split("@")[0],
-        role: profile.data?.role || "member",
-        phone: profile.data?.phone,
-        birthDate: profile.data?.birth_date,
+        id: u.id,
+        email: u.email,
+        name: u.full_name || u.email.split("@")[0],
+        role: u.role,
+        phone: u.phone,
+        birthDate: u.birth_date,
       });
+      setBookings(await api.getMyBookings().catch(() => []));
 
       setPage("profile");
       setModal("");
@@ -285,7 +274,7 @@ async function authSubmit(e) {
 }
 
   async function signOut() {
-    if (supabase) await supabase.auth.signOut();
+    if (hasApi) await api.logout().catch(() => {});
     setUser(null);
     setPage("home");
     say("Du er logget ut");
@@ -293,44 +282,36 @@ async function authSubmit(e) {
   async function publishPost(e) {
     e.preventDefault();
     if (!isAdmin || !postTitle.trim() || !postBody.trim()) return;
-    const newPost = {
-      id: crypto.randomUUID(),
-      title: postTitle.trim(),
-      body: postBody.trim(),
-      created_at: new Date().toISOString(),
-      author: user.name || "Admin",
-      published: true,
-    };
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("news_posts")
-        .insert({
-          title: newPost.title,
-          body: newPost.body,
-          author_name: newPost.author,
-          published: true,
-        })
-        .select()
-        .single();
-      if (error) {
-        say("Kunne ikke lagre innlegget: " + error.message);
+    if (hasApi) {
+      try {
+        const post = await api.createNews(postTitle.trim(), postBody.trim());
+        setPosts([post, ...posts]);
+      } catch (err) {
+        say("Kunne ikke lagre innlegget: " + err.message);
         return;
       }
-      setPosts([data, ...posts]);
-    } else setPosts([newPost, ...posts]);
+    } else {
+      const newPost = {
+        id: crypto.randomUUID(),
+        title: postTitle.trim(),
+        body: postBody.trim(),
+        created_at: new Date().toISOString(),
+        author: user.name || "Admin",
+        published: true,
+      };
+      setPosts([newPost, ...posts]);
+    }
     setPostTitle("");
     setPostBody("");
     say("Innlegget er publisert og vises under Nyheter");
   }
   async function removePost(post) {
     if (!isAdmin) return;
-    if (supabase && !String(post.id).startsWith("seed-")) {
-      const { error } = await supabase
-        .from("news_posts")
-        .delete()
-        .eq("id", post.id);
-      if (error) {
-        say("Sletting feilet: " + error.message);
+    if (hasApi && !String(post.id).startsWith("seed-")) {
+      try {
+        await api.deleteNews(post.id);
+      } catch (err) {
+        say("Sletting feilet: " + err.message);
         return;
       }
     }
@@ -340,42 +321,39 @@ async function authSubmit(e) {
   async function createEvent(e) {
     e.preventDefault();
     if (!isAdmin || !eventTitle.trim()) return;
-    const item = {
-      id: crypto.randomUUID(),
-      title: eventTitle.trim(),
-      room: eventRoom,
-      event_date: eventDate,
-      event_time: eventTime,
-    };
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("activities")
-        .insert({
-          title: item.title,
-          room: item.room,
-          event_date: item.event_date,
-          event_time: item.event_time,
-        })
-        .select()
-        .single();
-      if (error) {
-        say("Kunne ikke lagre aktiviteten: " + error.message);
+    if (hasApi) {
+      try {
+        const activity = await api.createActivity({
+          title: eventTitle.trim(),
+          room: eventRoom,
+          event_date: eventDate,
+          event_time: eventTime,
+        });
+        setEvents([...events, activity]);
+      } catch (err) {
+        say("Kunne ikke lagre aktiviteten: " + err.message);
         return;
       }
-      setEvents([...events, data]);
-    } else setEvents([...events, item]);
+    } else {
+      const item = {
+        id: crypto.randomUUID(),
+        title: eventTitle.trim(),
+        room: eventRoom,
+        event_date: eventDate,
+        event_time: eventTime,
+      };
+      setEvents([...events, item]);
+    }
     setEventTitle("");
     say("Aktiviteten er publisert");
   }
   async function deleteEvent(ev) {
     if (!isAdmin) return;
-    if (supabase && !String(ev.id).startsWith("seed-")) {
-      const { error } = await supabase
-        .from("activities")
-        .delete()
-        .eq("id", ev.id);
-      if (error) {
-        say("Sletting feilet: " + error.message);
+    if (hasApi && !String(ev.id).startsWith("seed-")) {
+      try {
+        await api.deleteActivity(ev.id);
+      } catch (err) {
+        say("Sletting feilet: " + err.message);
         return;
       }
     }
@@ -388,20 +366,19 @@ async function authSubmit(e) {
       return;
     }
     if (bookings.includes(ev.id)) {
-      say("Du er allerede påmeldt denne demo-aktiviteten");
+      say("Du er allerede påmeldt denne aktiviteten");
       return;
     }
-    if (supabase && user.id) {
-      const { error } = await supabase
-        .from("activity_bookings")
-        .insert({ activity_id: ev.id, user_id: user.id });
-      if (error) {
-        say("Booking feilet: " + error.message);
+    if (hasApi && user.id) {
+      try {
+        await api.book(ev.id);
+      } catch (err) {
+        say("Booking feilet: " + err.message);
         return;
       }
     }
     setBookings([...bookings, ev.id]);
-    if (supabase)
+    if (hasApi)
       setAttendanceCounts((prev) => ({
         ...prev,
         [ev.id]: (prev[ev.id] || 0) + 1,
@@ -409,21 +386,18 @@ async function authSubmit(e) {
     say("Du er påmeldt: " + ev.title);
   }
   async function toggleRoster(ev) {
-    if (!supabase || !isAdmin) return;
+    if (!hasApi || !isAdmin) return;
     if (rosterOpenId === ev.id) {
       setRosterOpenId(null);
       return;
     }
-    const { data, error } = await supabase
-      .from("activity_bookings")
-      .select("user_id, profiles(full_name, phone, guardian_name, guardian_phone)")
-      .eq("activity_id", ev.id);
-    if (error) {
-      say("Kunne ikke hente påmeldte: " + error.message);
-      return;
+    try {
+      const data = await api.getRoster(ev.id);
+      setRoster(data || []);
+      setRosterOpenId(ev.id);
+    } catch (err) {
+      say("Kunne ikke hente påmeldte: " + err.message);
     }
-    setRoster(data || []);
-    setRosterOpenId(ev.id);
   }
   const nav = [
     ["Hjem", "home"],
@@ -642,7 +616,7 @@ async function authSubmit(e) {
                     <h3>{ev.title}</h3>
                     <p>
                       {ev.room} · {ev.event_time}
-                      {supabase && attendanceCounts[ev.id] !== undefined && (
+                      {hasApi && attendanceCounts[ev.id] !== undefined && (
                         <> · {attendanceCounts[ev.id]} påmeldt</>
                       )}
                     </p>
@@ -695,7 +669,7 @@ async function authSubmit(e) {
                   <h3>{ev.title}</h3>
                   <p>
                     {ev.room} · {ev.event_time}
-                    {supabase && attendanceCounts[ev.id] !== undefined && (
+                    {hasApi && attendanceCounts[ev.id] !== undefined && (
                       <> · {attendanceCounts[ev.id]} påmeldt</>
                     )}
                   </p>
@@ -890,13 +864,13 @@ async function authSubmit(e) {
                         <b>{ev.title}</b>
                         <p>
                           {ev.event_date} · {ev.event_time} · {ev.room}
-                          {supabase && attendanceCounts[ev.id] !== undefined && (
+                          {hasApi && attendanceCounts[ev.id] !== undefined && (
                             <> · {attendanceCounts[ev.id]} påmeldt</>
                           )}
                         </p>
                       </div>
                       <div className="admin-post-actions">
-                        {supabase && (
+                        {hasApi && (
                           <button
                             className="text-link"
                             onClick={() => toggleRoster(ev)}
@@ -921,10 +895,10 @@ async function authSubmit(e) {
                         )}
                         {roster.map((r) => (
                           <p key={r.user_id}>
-                            {r.profiles?.full_name || "(ukjent navn)"}
-                            {r.profiles?.phone ? ` · ${r.profiles.phone}` : ""}
-                            {r.profiles?.guardian_name
-                              ? ` · Foresatt: ${r.profiles.guardian_name} (${r.profiles.guardian_phone || "ingen telefon"})`
+                            {r.full_name || "(ukjent navn)"}
+                            {r.phone ? ` · ${r.phone}` : ""}
+                            {r.guardian_name
+                              ? ` · Foresatt: ${r.guardian_name} (${r.guardian_phone || "ingen telefon"})`
                               : ""}
                           </p>
                         ))}
@@ -1063,8 +1037,8 @@ async function authSubmit(e) {
                   </button>
                 </form>
                 <div className="demo-hint">
-                  {supabase
-                    ? "Innlogging går via Supabase. Admin-rollen må settes manuelt i databasen."
+                  {hasApi
+                    ? "Innlogging går via BUSH sitt eget API. Admin-rollen må settes manuelt i databasen."
                     : "Demo-admin: admin@bush.demo / demo1234. Andre kontoer er lokale demo-brukere."}
                 </div>
               </>
