@@ -18,7 +18,13 @@ import {
 import "./style.css";
 const DEMO_ADMIN_EMAIL = "admin@bush.demo";
 
-
+const heroImages = [
+  { src: "/bush-building.png", position: "center 57%" },
+  { src: "/hero/hero-1.webp", position: "center 30%" },
+  { src: "/hero/hero-2.webp", position: "center 15%" },
+  { src: "/hero/hero-3.webp", position: "center 35%" },
+  { src: "/hero/hero-4.webp", position: "center 20%" },
+];
 
 const rooms = [
   ["Gaming room", "Spill sammen, utfordre venner og bli kjent med nye folk."],
@@ -123,6 +129,8 @@ function App() {
   const [showSplash, setShowSplash] = useState(true),
     [splashExiting, setSplashExiting] = useState(false),
     [splashProgress, setSplashProgress] = useState(0);
+  const [heroIndex, setHeroIndex] = useState(0),
+    [heroParallax, setHeroParallax] = useState({ x: 0, y: 0 });
   const isAdmin = user?.role === "admin";
   const signupAge = ageFromBirthDate(birthDate);
   const signupIsMinor = signupAge !== null && signupAge < 18;
@@ -150,6 +158,26 @@ function App() {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHeroIndex((i) => (i + 1) % heroImages.length);
+    }, 4500);
+    return () => clearInterval(id);
+  }, []);
+  function handleHeroMouseMove(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const y = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    setHeroParallax({ x: x * -16, y: y * -12 });
+  }
+  function handleHeroMouseLeave() {
+    setHeroParallax({ x: 0, y: 0 });
+  }
+  function handleGlowMouseMove(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  }
   useEffect(() => {
     localStorage.setItem("bush_posts", JSON.stringify(posts));
   }, [posts]);
@@ -491,48 +519,53 @@ async function authSubmit(e) {
       )}
       {page === "home" && (
         <>
-          <section className="hero">
-            <img
-              className="hero-photo"
-              src="/bush-building.png"
-              alt="BUSH ungdomsklubb på Holmlia"
-            />
+          <section
+            className="hero"
+            onMouseMove={handleHeroMouseMove}
+            onMouseLeave={handleHeroMouseLeave}
+          >
+            <div
+              className="hero-photo-stack"
+              style={{
+                transform: `translate(${heroParallax.x}px, ${heroParallax.y}px)`,
+              }}
+            >
+              {heroImages.map((img, i) => (
+                <img
+                  key={img.src}
+                  className={`hero-photo${i === heroIndex ? " active" : ""}`}
+                  src={img.src}
+                  style={{ objectPosition: img.position }}
+                  alt="BUSH ungdomsklubb på Holmlia"
+                />
+              ))}
+            </div>
             <div className="hero-overlay" />
-            <div className="hero-content">
-              <p className="eyebrow">BARNE- OG UNGDOMSSENTER PÅ HOLMLIA</p>
-              <h1>
-                Et sted å være.
-                <br />
-                <em>Et sted å bli.</em>
-              </h1>
-              <p className="hero-lead">
-                Finn folk, aktiviteter og nye ting å prøve. BUSH er ditt sted
-                etter skoletid.
-              </p>
+            <div className="hero-content hero-content-center">
               <div className="hero-actions">
                 <button
-                  className="button button-white"
+                  className="button button-white button-glow"
+                  onMouseMove={handleGlowMouseMove}
                   onClick={() => {
                     setAuthMode("signup");
                     setModal("auth");
                   }}
                 >
-                  Bli medlem <ArrowUpRight />
+                  <span className="button-label">
+                    Bli medlem <ArrowUpRight />
+                  </span>
                 </button>
                 <button
-                  className="button button-outline"
+                  className="button button-outline button-glow"
+                  onMouseMove={handleGlowMouseMove}
                   onClick={() => {
                     setAuthMode("login");
                     setModal("auth");
                   }}
                 >
-                  Logg inn
+                  <span className="button-label">Logg inn</span>
                 </button>
               </div>
-            </div>
-            <div className="hero-bottom">
-              <span>HOLMLIA · OSLO</span>
-              <span>Et fellesskap for ungdom</span>
             </div>
           </section>
           <section className="rooms-section">

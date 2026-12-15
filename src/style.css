@@ -192,6 +192,11 @@ a:focus-visible {
   color: #fff;
   background: #29221b;
 }
+.hero-photo-stack {
+  position: absolute;
+  inset: -20px;
+  transition: transform 0.2s ease-out;
+}
 .hero-photo {
   position: absolute;
   inset: 0;
@@ -202,6 +207,11 @@ a:focus-visible {
   filter: brightness(0.62) saturate(0.9);
   transform: scale(1.015);
   animation: heroIn 1.5s ease forwards;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+.hero-photo.active {
+  opacity: 1;
 }
 .hero-overlay {
   position: absolute;
@@ -218,6 +228,19 @@ a:focus-visible {
   max-width: 670px;
   animation: contentIn 0.8s 0.25s both;
 }
+.hero-content-center {
+  left: 50%;
+  top: 82%;
+  right: auto;
+  transform: translate(-50%, -50%);
+  max-width: none;
+  display: flex;
+  justify-content: center;
+  animation: contentInCenter 0.8s 0.25s both;
+}
+.hero-content-center .hero-actions {
+  margin-top: 0;
+}
 .eyebrow {
   font-size: 11px;
   letter-spacing: 0.16em;
@@ -225,23 +248,11 @@ a:focus-visible {
   color: var(--orange);
   text-transform: uppercase;
 }
-.hero h1 {
-  font: 600 clamp(52px, 6.7vw, 100px)/0.99 var(--display);
-  letter-spacing: -0.06em;
-  margin: 24px 0 20px;
-}
-.hero h1 em,
 .intro-main h2 span,
 .event-preview h2 em,
 .page-section h1 em {
   font-style: normal;
   color: #ff8c4c;
-}
-.hero-lead {
-  max-width: 480px;
-  line-height: 1.65;
-  color: #f2eae3;
-  font-size: 17px;
 }
 .hero-actions {
   display: flex;
@@ -287,6 +298,102 @@ a:focus-visible {
   background: var(--orange);
   border-color: var(--orange);
 }
+.button-glow {
+  position: relative;
+  overflow: hidden;
+}
+.button-glow::before {
+  content: "";
+  position: absolute;
+  top: var(--my, 50%);
+  left: var(--mx, 50%);
+  width: 260px;
+  height: 260px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle closest-side, var(--orange), transparent 75%);
+  opacity: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.4s ease,
+    left 0.15s linear,
+    top 0.15s linear;
+}
+.button-glow .button-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.button-glow:hover {
+  background: #171717;
+  border-color: #171717;
+  color: #fff;
+  transition:
+    background 0.35s ease,
+    border-color 0.35s ease,
+    color 0.25s ease,
+    transform 0.2s;
+}
+.button-glow:hover::before {
+  opacity: 1;
+}
+.hero-actions .button {
+  padding: 19px 32px;
+  font-size: 16px;
+}
+.hero-actions .button-white {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(3px);
+}
+.hero-actions .button-outline {
+  background: rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(3px);
+}
+.hero-actions .button-glow:hover {
+  background: rgba(23, 23, 23, 0.88);
+  border-color: rgba(23, 23, 23, 0.88);
+}
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.hero-actions .button-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--ring-angle),
+    transparent 0deg 300deg,
+    var(--orange2) 330deg,
+    var(--orange) 345deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: ringSpin 2.6s infinite linear;
+}
+@keyframes ringSpin {
+  0% {
+    --ring-angle: 0deg;
+  }
+  55% {
+    --ring-angle: 200deg;
+  }
+  100% {
+    --ring-angle: 360deg;
+  }
+}
 .button-dark {
   background: #171717;
   color: #fff;
@@ -313,23 +420,6 @@ a:focus-visible {
 .button-orange:hover {
   background: #1b1b1b;
   border-color: #1b1b1b;
-}
-.hero-bottom {
-  position: absolute;
-  bottom: 25px;
-  left: 5.8%;
-  right: 5.8%;
-  display: flex;
-  justify-content: space-between;
-  color: #fff;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-.hero-bottom span:last-child {
-  display: flex;
-  gap: 9px;
-  align-items: center;
 }
 .intro-section {
   padding: 112px 9%;
@@ -796,11 +886,9 @@ footer span {
 @keyframes heroIn {
   from {
     transform: scale(1.07);
-    opacity: 0.6;
   }
   to {
     transform: scale(1.015);
-    opacity: 1;
   }
 }
 @keyframes contentIn {
@@ -811,6 +899,16 @@ footer span {
   to {
     opacity: 1;
     transform: translateY(-45%);
+  }
+}
+@keyframes contentInCenter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 20px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%);
   }
 }
 @keyframes modalIn {
@@ -923,19 +1021,14 @@ footer span {
     top: 48%;
     max-width: unset;
   }
-  .hero h1 {
-    font-size: clamp(46px, 12vw, 72px);
-  }
-  .hero-lead {
-    font-size: 15px;
+  .hero-content-center {
+    left: 50%;
+    right: auto;
+    top: 82%;
+    transform: translate(-50%, -50%);
   }
   .hero-actions {
     flex-wrap: wrap;
-  }
-  .hero-bottom {
-    left: 6%;
-    right: 6%;
-    font-size: 8px;
   }
   .intro-section {
     padding: 65px 6%;
