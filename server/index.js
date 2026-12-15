@@ -16,12 +16,23 @@ import {
   sanitizeUser,
 } from "./auth.js";
 
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim())
+  : null;
+const localhostRegex = /^https?:\/\/(localhost|127\.0\.0\.1):\d+$/;
+
 const app = express();
 app.use(express.json());
 app.use(cookieParser());
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN || true,
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (allowedOrigins ? allowedOrigins.includes(origin) : localhostRegex.test(origin)) {
+        return callback(null, true);
+      }
+      callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   }),
 );

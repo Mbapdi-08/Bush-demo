@@ -63,6 +63,65 @@ a:focus-visible {
   color: var(--orange);
   font-size: 12px;
 }
+.splash-half {
+  position: fixed;
+  top: 0;
+  height: 100vh;
+  width: 50vw;
+  overflow: hidden;
+  background: var(--ink);
+  z-index: 9999;
+  transition: transform 0.9s cubic-bezier(0.76, 0, 0.24, 1);
+}
+.splash-left {
+  left: 0;
+}
+.splash-right {
+  right: 0;
+}
+.splash-inner {
+  position: fixed;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+}
+.splash-left .splash-inner {
+  left: 0;
+}
+.splash-right .splash-inner {
+  right: 0;
+}
+.splash-logo {
+  width: 210px;
+  object-fit: contain;
+}
+.splash-progress {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 44px;
+  letter-spacing: 0.04em;
+  color: var(--orange);
+  font-variant-numeric: tabular-nums;
+}
+.splash-left.splash-exit {
+  transform: translateX(-100%);
+}
+.splash-right.splash-exit {
+  transform: translateX(100%);
+}
+@media (max-width: 720px) {
+  .splash-logo {
+    width: 150px;
+  }
+  .splash-progress {
+    font-size: 32px;
+  }
+}
 .nav {
   height: 86px;
   display: flex;

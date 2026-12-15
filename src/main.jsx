@@ -120,6 +120,9 @@ function App() {
     [eventRoom, setEventRoom] = useState(rooms[0][0]),
     [eventDate, setEventDate] = useState("2026-12-10"),
     [eventTime, setEventTime] = useState("18:00");
+  const [showSplash, setShowSplash] = useState(true),
+    [splashExiting, setSplashExiting] = useState(false),
+    [splashProgress, setSplashProgress] = useState(0);
   const isAdmin = user?.role === "admin";
   const signupAge = ageFromBirthDate(birthDate);
   const signupIsMinor = signupAge !== null && signupAge < 18;
@@ -129,6 +132,23 @@ function App() {
   };
   useEffect(() => {
     document.body.classList.add("loaded");
+  }, []);
+  useEffect(() => {
+    const duration = 1600;
+    const start = performance.now();
+    let frame;
+    function tick(now) {
+      const pct = Math.min(100, Math.round(((now - start) / duration) * 100));
+      setSplashProgress(pct);
+      if (pct < 100) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        setTimeout(() => setSplashExiting(true), 250);
+        setTimeout(() => setShowSplash(false), 250 + 900);
+      }
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
   }, []);
   useEffect(() => {
     localStorage.setItem("bush_posts", JSON.stringify(posts));
@@ -412,6 +432,22 @@ async function authSubmit(e) {
   };
   return (
     <>
+      {showSplash && (
+        <div className={`splash-half splash-left${splashExiting ? " splash-exit" : ""}`}>
+          <div className="splash-inner">
+            <img src="/bush-logo.png" alt="BUSH" className="splash-logo" />
+            <div className="splash-progress">{splashProgress}%</div>
+          </div>
+        </div>
+      )}
+      {showSplash && (
+        <div className={`splash-half splash-right${splashExiting ? " splash-exit" : ""}`}>
+          <div className="splash-inner">
+            <img src="/bush-logo.png" alt="BUSH" className="splash-logo" />
+            <div className="splash-progress">{splashProgress}%</div>
+          </div>
+        </div>
+      )}
       <div className="intro">
         <div className="intro-mark">B</div>
         <span>BUSH · HOLMLIA</span>
