@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, hasApi } from "./api";
 import {
@@ -177,6 +177,173 @@ function App() {
     const rect = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
     e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  }
+  const roomTrackRef = useRef(null);
+  const roomCardEls = useRef([]);
+  const roomDrag = useRef({
+    pointerId: null,
+    startX: 0,
+    history: [],
+    moved: false,
+    downIndex: null,
+  });
+  const [roomActive, setRoomActive] = useState(0);
+  const [roomStep, setRoomStep] = useState(320);
+  const [roomsInView, setRoomsInView] = useState(false);
+  const roomsCarouselRef = useRef(null);
+  const roomAutoTimer = useRef(null);
+  function startRoomAuto() {
+    clearInterval(roomAutoTimer.current);
+    roomAutoTimer.current = setInterval(() => {
+      if (roomDrag.current.pointerId !== null) return;
+      setRoomActive((prev) => (prev + 1) % rooms.length);
+    }, 4000);
+  }
+  useEffect(() => {
+    startRoomAuto();
+    return () => clearInterval(roomAutoTimer.current);
+  }, []);
+  function roomDiff(i) {
+    const n = rooms.length;
+    let diff = (((i - roomActive) % n) + n) % n;
+    if (diff > n / 2) diff -= n;
+    return diff;
+  }
+  function paintRoomCards(dragPx) {
+    rooms.forEach((_, i) => {
+      const el = roomCardEls.current[i];
+      if (!el) return;
+      const diff = roomDiff(i);
+      const dist = Math.abs(diff + dragPx / roomStep);
+      const opacity = Math.max(0.2, 1 - dist * 0.65);
+      const scale = Math.max(0.78, 1 - Math.min(dist, 1) * 0.14);
+      el.style.transform = `translateX(calc(-50% + ${diff * roomStep + dragPx}px)) scale(${scale})`;
+      el.style.opacity = opacity;
+      el.classList.toggle("active", dist < 0.5);
+    });
+  }
+  function setRoomTransition(on) {
+    rooms.forEach((_, i) => {
+      const el = roomCardEls.current[i];
+      if (!el) return;
+      el.style.transition = on
+        ? "transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s"
+        : "none";
+    });
+  }
+  useEffect(() => {
+    paintRoomCards(0);
+  }, [roomActive, roomStep]);
+  useEffect(() => {
+    function measure() {
+      const card = roomTrackRef.current?.querySelector(".room-card");
+      if (!card) return;
+      setRoomStep(card.offsetWidth + 18);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  useEffect(() => {
+    const el = roomsCarouselRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setRoomsInView(true);
+          obs.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  function roomPointerDown(e) {
+    const state = roomDrag.current;
+    state.pointerId = e.pointerId;
+    state.startX = e.clientX;
+    state.history = [{ x: e.clientX, t: performance.now() }];
+    state.moved = false;
+    const slideEl = e.target.closest(".room-carousel-slide");
+    state.downIndex = slideEl ? Number(slideEl.dataset.index) : null;
+    setRoomTransition(false);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function roomPointerMove(e) {
+    const state = roomDrag.current;
+    if (state.pointerId !== e.pointerId) return;
+    const now = performance.now();
+    state.history.push({ x: e.clientX, t: now });
+    while (state.history.length > 2 && now - state.history[0].t > 100) {
+      state.history.shift();
+    }
+    const dx = e.clientX - state.startX;
+    if (Math.abs(dx) > 4) state.moved = true;
+    paintRoomCards(dx);
+  }
+  function roomPointerEnd(e) {
+    const state = roomDrag.current;
+    if (state.pointerId !== e.pointerId) return;
+    state.pointerId = null;
+    setRoomTransition(true);
+    if (!state.moved) {
+      paintRoomCards(0);
+      if (state.downIndex !== null) roomCardClick(state.downIndex);
+      return;
+    }
+    const totalDx = e.clientX - state.startX;
+    const first = state.history[0];
+    const last = state.history[state.history.length - 1];
+    const dt = Math.max(1, last.t - first.t);
+    const velocity = (last.x - first.x) / dt;
+    const projected = totalDx + velocity * 180;
+    const steps = Math.round(projected / roomStep);
+    if (steps === 0) {
+      paintRoomCards(0);
+      return;
+    }
+    const n = rooms.length;
+    setRoomActive((prev) => (((prev - steps) % n) + n) % n);
+    startRoomAuto();
+  }
+  const roomWheel = useRef({ dx: 0, lastT: 0, velocity: 0, timer: null });
+  function roomWheelMove(e) {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const state = roomWheel.current;
+    const now = performance.now();
+    const dt = Math.max(1, now - (state.lastT || now));
+    state.velocity = -e.deltaX / dt;
+    state.lastT = now;
+    state.dx -= e.deltaX;
+    setRoomTransition(false);
+    paintRoomCards(state.dx);
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      const totalDx = state.dx;
+      const velocityFinal = state.velocity;
+      setRoomTransition(true);
+      state.dx = 0;
+      state.velocity = 0;
+      const projected = totalDx + velocityFinal * 180;
+      const steps = Math.round(projected / roomStep);
+      if (steps === 0) {
+        paintRoomCards(0);
+        return;
+      }
+      const n = rooms.length;
+      setRoomActive((prev) => (((prev - steps) % n) + n) % n);
+      startRoomAuto();
+    }, 140);
+  }
+  function roomCardClick(i) {
+    if (i !== roomActive) {
+      setRoomActive(i);
+      startRoomAuto();
+      return;
+    }
+    setRoom({ title: rooms[i][0], desc: rooms[i][1] });
+    go("room");
   }
   useEffect(() => {
     localStorage.setItem("bush_posts", JSON.stringify(posts));
@@ -571,31 +738,58 @@ async function authSubmit(e) {
           <section className="rooms-section">
             <div className="section-head">
               <div>
-                <span className="eyebrow">01 / FINN DIN GREIE</span>
                 <h2>Hva har du lyst til?</h2>
               </div>
               <span className="muted">Seks rom. Masse muligheter.</span>
             </div>
-            <div className="rooms-grid">
-              {rooms.map((r, i) => (
-                <button
-                  className="room-card"
-                  key={r[0]}
-                  onClick={() => {
-                    setRoom({ title: r[0], desc: r[1] });
-                    go("room");
-                  }}
-                >
-                  <span className="room-number">
-                    {String(i + 1).padStart(2, "0")} / BUSH
-                  </span>
-                  <h3>{r[0]}</h3>
-                  <p>{r[1]}</p>
-                  <span className="room-arrow">
-                    <ArrowUpRight />
-                  </span>
-                </button>
-              ))}
+            <div
+              className={`room-carousel${roomsInView ? " in-view" : ""}`}
+              ref={roomsCarouselRef}
+              onPointerDown={roomPointerDown}
+              onPointerMove={roomPointerMove}
+              onPointerUp={roomPointerEnd}
+              onPointerCancel={roomPointerEnd}
+              onWheel={roomWheelMove}
+            >
+              <div className="room-carousel-track" ref={roomTrackRef}>
+                {rooms.map((r, i) => {
+                  const diff = roomDiff(i);
+                  const dist = Math.abs(diff);
+                  const opacity = Math.max(0.2, 1 - dist * 0.65);
+                  const scale = Math.max(0.78, 1 - Math.min(dist, 1) * 0.14);
+                  return (
+                    <div
+                      className={`room-carousel-slide${dist < 0.5 ? " active" : ""}`}
+                      key={r[0]}
+                      data-index={i}
+                      ref={(el) => {
+                        roomCardEls.current[i] = el;
+                      }}
+                      style={{
+                        transform: `translateX(calc(-50% + ${diff * roomStep}px)) scale(${scale})`,
+                        opacity,
+                        transition:
+                          "transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s",
+                      }}
+                    >
+                      <button
+                        className="room-card"
+                        tabIndex={dist < 0.5 ? 0 : -1}
+                        onClick={() => roomCardClick(i)}
+                      >
+                        <span className="room-number">
+                          {String(i + 1).padStart(2, "0")} / BUSH
+                        </span>
+                        <h3>{r[0]}</h3>
+                        <p>{r[1]}</p>
+                        <span className="room-arrow">
+                          <ArrowUpRight />
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
           <section className="news-home">
@@ -980,6 +1174,27 @@ async function authSubmit(e) {
           )}
         </section>
       )}
+      <section className="location-section">
+        <div className="location-info">
+          <span className="eyebrow">FINN OSS</span>
+          <h2>Dyretråkket 30, 1251 Oslo</h2>
+          <a
+            className="text-link"
+            href="https://www.google.com/maps/place/Dyretr%C3%A5kket+30,+1251+Oslo"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Åpne i Google Maps <ArrowUpRight />
+          </a>
+        </div>
+        <iframe
+          className="location-map"
+          title="Kart til BUSH"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          src="https://www.google.com/maps?q=Dyretr%C3%A5kket+30,+1251+Oslo&output=embed"
+        />
+      </section>
       <footer>
         <div className="footer-logo">
           <img src="/bush-logo.png" alt="BUSH" />

@@ -453,10 +453,6 @@ a:focus-visible {
   color: #514c47;
   max-width: 410px;
 }
-.rooms-section {
-  padding: 85px 6% 110px;
-  background: #fffaf5;
-}
 .section-head {
   display: flex;
   justify-content: space-between;
@@ -524,6 +520,73 @@ a:focus-visible {
 .room-card:hover .room-arrow {
   transform: translate(3px, -3px);
   color: var(--orange);
+}
+
+/* Homepage "Hva har du lyst til?" swipe carousel */
+.rooms-section {
+  padding: 85px 0 70px;
+  background: #121009;
+  overflow: hidden;
+}
+.rooms-section .section-head {
+  padding: 0 6%;
+}
+.rooms-section .section-head h2 {
+  color: #fff;
+}
+.rooms-section .muted {
+  color: rgba(255, 255, 255, 0.55);
+}
+.room-carousel {
+  --card-w: min(72vw, 320px);
+  position: relative;
+  touch-action: none;
+  overscroll-behavior-x: contain;
+  cursor: grab;
+  transform: scale(0.55);
+  opacity: 0;
+  transition:
+    transform 1s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.6s ease;
+}
+.room-carousel.in-view {
+  transform: scale(1);
+  opacity: 1;
+}
+.room-carousel:active {
+  cursor: grabbing;
+}
+.room-carousel-track {
+  position: relative;
+  height: 300px;
+}
+.room-carousel-slide {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--card-w);
+  will-change: transform, opacity;
+}
+.room-carousel .room-card {
+  background: #211c16;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  min-height: 300px;
+  width: 100%;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.room-carousel .room-card:hover {
+  background: #28221b;
+  border-color: var(--orange);
+  transform: none;
+}
+.room-carousel .room-card p {
+  color: rgba(255, 255, 255, 0.6);
+}
+.room-carousel img,
+.room-carousel .room-card * {
+  pointer-events: none;
 }
 .event-preview {
   padding: 95px 9%;
@@ -596,6 +659,33 @@ a:focus-visible {
   background: #fff;
   color: #1b1b1b;
   border-color: #fff;
+}
+.location-section {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  background: #1b1713;
+  color: #fff;
+}
+.location-info {
+  padding: 60px 6%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+.location-info h2 {
+  font: 600 clamp(26px, 2.6vw, 38px) var(--display);
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.location-info .text-link {
+  color: var(--orange);
+}
+.location-map {
+  width: 100%;
+  min-height: 280px;
+  border: 0;
+  filter: grayscale(0.3) contrast(1.05);
 }
 footer {
   padding: 38px 6%;
@@ -964,6 +1054,15 @@ footer span {
   }
 }
 @media (max-width: 640px) {
+  .location-section {
+    grid-template-columns: 1fr;
+  }
+  .location-info {
+    padding: 40px 6%;
+  }
+  .location-map {
+    min-height: 220px;
+  }
   .intro {
     height: 25px;
     font-size: 8px;
@@ -1043,7 +1142,7 @@ footer span {
     margin-top: 20px;
   }
   .rooms-section {
-    padding: 65px 6%;
+    padding: 65px 0;
   }
   .section-head {
     align-items: flex-start;
@@ -1055,6 +1154,15 @@ footer span {
   }
   .room-card {
     min-height: 215px;
+  }
+  .room-carousel {
+    --card-w: min(80vw, 300px);
+  }
+  .room-carousel-track {
+    height: 260px;
+  }
+  .room-carousel .room-card {
+    min-height: 260px;
   }
   .event-preview {
     padding: 65px 6%;
