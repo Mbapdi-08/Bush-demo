@@ -643,38 +643,40 @@ async function authSubmit(e) {
           </div>
         </div>
       )}
-      <div className="intro">
-        <div className="intro-mark">B</div>
-        <span>BUSH · HOLMLIA</span>
-      </div>
-      <header className="nav">
-        <a className="brand" onClick={() => go("home")}>
-          <img src="/bush-logo.png" alt="BUSH" />
-        </a>
-        <nav>
-          {nav.map(([label, id]) => (
-            <button key={id} onClick={() => go(id)}>
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className="nav-right">
-          <button
-            className="profile-button"
-            onClick={() => (user ? go("profile") : setModal("auth"))}
-          >
-            <UserRound size={17} />
-            <span>{user ? "Min side" : "Logg inn"}</span>
-          </button>
-          <button
-            className="menu-toggle"
-            aria-label="Åpne meny"
-            onClick={() => setMobileMenu(!mobileMenu)}
-          >
-            {mobileMenu ? <X /> : <Menu />}
-          </button>
+      <div className={`site-header${page === "home" ? " overlay" : ""}`}>
+        <div className="intro">
+          <div className="intro-mark">B</div>
+          <span>BUSH · HOLMLIA</span>
         </div>
-      </header>
+        <header className="nav">
+          <a className="brand" onClick={() => go("home")}>
+            <img src="/bush-logo.png" alt="BUSH" />
+          </a>
+          <nav>
+            {nav.map(([label, id]) => (
+              <button key={id} onClick={() => go(id)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="nav-right">
+            <button
+              className="profile-button"
+              onClick={() => (user ? go("profile") : setModal("auth"))}
+            >
+              <UserRound size={17} />
+              <span>{user ? "Min side" : "Logg inn"}</span>
+            </button>
+            <button
+              className="menu-toggle"
+              aria-label="Åpne meny"
+              onClick={() => setMobileMenu(!mobileMenu)}
+            >
+              {mobileMenu ? <X /> : <Menu />}
+            </button>
+          </div>
+        </header>
+      </div>
       {mobileMenu && (
         <div className="mobile-menu">
           {nav.map(([label, id]) => (

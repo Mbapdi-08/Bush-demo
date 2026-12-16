@@ -46,8 +46,13 @@ a:focus-visible {
   outline: 2px solid var(--orange);
   outline-offset: 3px;
 }
+.site-header {
+  position: relative;
+  z-index: 10;
+}
 .intro {
-  height: 29px;
+  height: 0;
+  overflow: hidden;
   background: var(--ink);
   color: #f5e5d6;
   display: flex;
@@ -56,6 +61,10 @@ a:focus-visible {
   gap: 8px;
   font-size: 9px;
   letter-spacing: 0.2em;
+  transition: height 0.25s ease;
+}
+.site-header:hover .intro {
+  height: 29px;
 }
 .intro-mark {
   font-family: var(--display);
@@ -133,6 +142,19 @@ a:focus-visible {
   position: relative;
   z-index: 3;
 }
+.site-header.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+.site-header.overlay .nav {
+  background: transparent;
+  transition: background 0.3s ease;
+}
+.site-header.overlay:hover .nav {
+  background: #1b1b1b;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -185,7 +207,7 @@ a:focus-visible {
   display: none;
 }
 .hero {
-  height: min(690px, 76vw);
+  height: 100vh;
   min-height: 510px;
   position: relative;
   overflow: hidden;
@@ -217,6 +239,7 @@ a:focus-visible {
   position: absolute;
   inset: 0;
   background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5), transparent 160px),
     linear-gradient(90deg, rgba(12, 12, 12, 0.58), rgba(12, 12, 12, 0.14) 68%),
     linear-gradient(0deg, rgba(12, 12, 12, 0.5), transparent 45%);
 }
@@ -1108,8 +1131,11 @@ footer span {
     font-size: 12px;
   }
   .hero {
-    height: 690px;
+    height: 100vh;
     min-height: 0;
+  }
+  .site-header.overlay .nav {
+    background: #1b1b1b;
   }
   .hero-photo {
     object-position: 60% center;
