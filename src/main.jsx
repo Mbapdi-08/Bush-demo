@@ -224,25 +224,15 @@ function App() {
     if (isAdmin) loadAdminStats();
   }, [isAdmin]);
   function runLoginSplash(name, onDone) {
-    const duration = 900;
-    const start = performance.now();
-    setLoginSplash({ name, progress: 0, exiting: false });
-    function tick(now) {
-      const pct = Math.min(100, Math.round(((now - start) / duration) * 100));
-      setLoginSplash((s) => (s ? { ...s, progress: pct } : s));
-      if (pct < 100) {
-        requestAnimationFrame(tick);
-      } else {
-        setTimeout(() => {
-          setLoginSplash((s) => (s ? { ...s, exiting: true } : s));
-        }, 150);
-        setTimeout(() => {
-          setLoginSplash(null);
-          onDone();
-        }, 150 + 650);
-      }
-    }
-    requestAnimationFrame(tick);
+    const showFor = 450;
+    setLoginSplash({ name, exiting: false });
+    setTimeout(() => {
+      setLoginSplash((s) => (s ? { ...s, exiting: true } : s));
+    }, showFor);
+    setTimeout(() => {
+      setLoginSplash(null);
+      onDone();
+    }, showFor + 650);
   }
   useEffect(() => {
     const id = setInterval(() => {
@@ -767,7 +757,6 @@ async function authSubmit(e) {
         <div className={`splash-half splash-left${loginSplash.exiting ? " splash-exit" : ""}`}>
           <div className="splash-inner">
             <div className="splash-greeting">Hei {loginSplash.name.split(" ")[0]}</div>
-            <div className="splash-progress">{loginSplash.progress}%</div>
           </div>
         </div>
       )}
@@ -775,7 +764,6 @@ async function authSubmit(e) {
         <div className={`splash-half splash-right${loginSplash.exiting ? " splash-exit" : ""}`}>
           <div className="splash-inner">
             <div className="splash-greeting">Hei {loginSplash.name.split(" ")[0]}</div>
-            <div className="splash-progress">{loginSplash.progress}%</div>
           </div>
         </div>
       )}
