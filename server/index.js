@@ -232,5 +232,25 @@ app.get("/api/bookings/me", authRequired, async (req, res) => {
   res.json(rows.map((r) => r.activity_id));
 });
 
+// ---------- admin dashboard ----------
+
+app.get("/api/admin/stats", authRequired, adminRequired, async (_req, res) => {
+  const [[{ count }]] = await pool.query(
+    "SELECT COUNT(*) AS count FROM users WHERE role = 'member'",
+  );
+  const [members] = await pool.query(
+    "SELECT id, full_name, email, created_at FROM users WHERE role = 'member' ORDER BY created_at DESC LIMIT 20",
+  );
+  const [popularActivities] = await pool.query(
+    `SELECT a.id, a.title, a.room, COUNT(b.id) AS attendee_count
+     FROM activities a
+     LEFT JOIN activity_bookings b ON b.activity_id = a.id
+     GROUP BY a.id, a.title, a.room
+     ORDER BY attendee_count DESC, a.event_date ASC
+     LIMIT 5`,
+  );
+  res.json({ memberCount: count, members, popularActivities });
+});
+
 const port = process.env.PORT || 4000;
 app.listen(port, () => console.log(`BUSH API listening on http://localhost:${port}`));

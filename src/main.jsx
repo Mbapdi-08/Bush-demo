@@ -26,6 +26,15 @@ const heroImages = [
   { src: "/hero/hero-4.webp", position: "center 20%" },
 ];
 
+const avatarPresets = [
+  { id: "orange", emoji: "🔥", className: "avatar-orange" },
+  { id: "blue", emoji: "🌊", className: "avatar-blue" },
+  { id: "green", emoji: "🌱", className: "avatar-green" },
+  { id: "pink", emoji: "🎮", className: "avatar-pink" },
+  { id: "purple", emoji: "🎧", className: "avatar-purple" },
+  { id: "yellow", emoji: "⚡", className: "avatar-yellow" },
+];
+
 const rooms = [
   ["Gaming room", "Spill sammen, utfordre venner og bli kjent med nye folk."],
   ["Spillhall", "Bordspill, konkurranser og aktiviteter som skjer spontant."],
@@ -127,10 +136,21 @@ function App() {
     [eventDate, setEventDate] = useState("2026-12-10"),
     [eventTime, setEventTime] = useState("18:00");
   const [showSplash, setShowSplash] = useState(true),
-    [splashExiting, setSplashExiting] = useState(false),
-    [splashProgress, setSplashProgress] = useState(0);
+    [splashExiting, setSplashExiting] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0),
     [heroParallax, setHeroParallax] = useState({ x: 0, y: 0 });
+  const [loginAttempts, setLoginAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(0);
+  const [avatarId, setAvatarId] = useState(null);
+  const [loginSplash, setLoginSplash] = useState(null);
+  const [showPostForm, setShowPostForm] = useState(false);
+  const [showEventForm, setShowEventForm] = useState(false);
+  const [confirmState, setConfirmState] = useState(null);
+  const [adminStats, setAdminStats] = useState({
+    memberCount: 0,
+    members: [],
+    popularActivities: [],
+  });
   const isAdmin = user?.role === "admin";
   const signupAge = ageFromBirthDate(birthDate);
   const signupIsMinor = signupAge !== null && signupAge < 18;
@@ -142,22 +162,88 @@ function App() {
     document.body.classList.add("loaded");
   }, []);
   useEffect(() => {
-    const duration = 1600;
+    const showFor = 450;
+    const t1 = setTimeout(() => setSplashExiting(true), showFor);
+    const t2 = setTimeout(() => setShowSplash(false), showFor + 900);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
+  useEffect(() => {
+    if (!user) return;
+    let timer;
+    function reset() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        signOut();
+        say("Du ble logget ut etter 1 minutt uten aktivitet");
+      }, 60000);
+    }
+    const idleEvents = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"];
+    idleEvents.forEach((ev) => window.addEventListener(ev, reset));
+    reset();
+    return () => {
+      clearTimeout(timer);
+      idleEvents.forEach((ev) => window.removeEventListener(ev, reset));
+    };
+  }, [user]);
+  useEffect(() => {
+    if (!user?.email) {
+      setAvatarId(null);
+      return;
+    }
+    setAvatarId(localStorage.getItem(`bush_avatar:${user.email}`) || null);
+  }, [user?.email]);
+  function chooseAvatar(id) {
+    setAvatarId(id);
+    if (user?.email) localStorage.setItem(`bush_avatar:${user.email}`, id);
+  }
+  function askConfirm(message, onConfirm) {
+    setConfirmState({ message, onConfirm });
+    setModal("confirm");
+  }
+  function closeConfirm() {
+    setConfirmState(null);
+    setModal("");
+  }
+  async function runConfirm() {
+    const action = confirmState?.onConfirm;
+    closeConfirm();
+    if (action) await action();
+  }
+  async function loadAdminStats() {
+    if (!hasApi) return;
+    try {
+      setAdminStats(await api.getAdminStats());
+    } catch {
+      // dashboard stats are a nice-to-have; ignore failures here
+    }
+  }
+  useEffect(() => {
+    if (isAdmin) loadAdminStats();
+  }, [isAdmin]);
+  function runLoginSplash(name, onDone) {
+    const duration = 900;
     const start = performance.now();
-    let frame;
+    setLoginSplash({ name, progress: 0, exiting: false });
     function tick(now) {
       const pct = Math.min(100, Math.round(((now - start) / duration) * 100));
-      setSplashProgress(pct);
+      setLoginSplash((s) => (s ? { ...s, progress: pct } : s));
       if (pct < 100) {
-        frame = requestAnimationFrame(tick);
+        requestAnimationFrame(tick);
       } else {
-        setTimeout(() => setSplashExiting(true), 250);
-        setTimeout(() => setShowSplash(false), 250 + 900);
+        setTimeout(() => {
+          setLoginSplash((s) => (s ? { ...s, exiting: true } : s));
+        }, 150);
+        setTimeout(() => {
+          setLoginSplash(null);
+          onDone();
+        }, 150 + 650);
       }
     }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    requestAnimationFrame(tick);
+  }
   useEffect(() => {
     const id = setInterval(() => {
       setHeroIndex((i) => (i + 1) % heroImages.length);
@@ -406,6 +492,30 @@ function resetSignupFields() {
 async function authSubmit(e) {
   e.preventDefault();
 
+  if (authMode === "login" && Date.now() < lockedUntil) {
+    const seconds = Math.ceil((lockedUntil - Date.now()) / 1000);
+    say(`For mange mislykkede forsøk. Prøv igjen om ${seconds}s.`);
+    return;
+  }
+
+  function loginSuccess(name) {
+    setLoginAttempts(0);
+    setLockedUntil(0);
+    setModal("");
+    runLoginSplash(name, () => setPage("profile"));
+  }
+
+  function loginFailed() {
+    setLoginAttempts((n) => {
+      const next = n + 1;
+      if (next >= 4) {
+        setLockedUntil(Date.now() + 30000);
+        return 0;
+      }
+      return next;
+    });
+  }
+
   if (hasApi) {
     try {
       let result;
@@ -438,21 +548,22 @@ async function authSubmit(e) {
       }
 
       const u = result.user;
+      const name = u.full_name || u.email.split("@")[0];
       setUser({
         id: u.id,
         email: u.email,
-        name: u.full_name || u.email.split("@")[0],
+        name,
         role: u.role,
         phone: u.phone,
         birthDate: u.birth_date,
       });
       setBookings(await api.getMyBookings().catch(() => []));
 
-      setPage("profile");
-      setModal("");
+      loginSuccess(name);
       if (authMode === "login") say("Logget inn");
       return;
     } catch (err) {
+      if (authMode === "login") loginFailed();
       say(err.message || "Innlogging feilet");
       return;
     }
@@ -471,20 +582,17 @@ async function authSubmit(e) {
 
     localStorage.setItem("bush_demo_user", JSON.stringify(demoAdmin));
     setUser(demoAdmin);
-    setPage("profile");
-    setModal("");
+    loginSuccess(demoAdmin.name);
     say("Logget inn som demo-admin");
   } else if (authMode === "signup") {
-    setUser({ email, name: fullName.trim() || email.split("@")[0], role: "member" });
+    const name = fullName.trim() || email.split("@")[0];
+    setUser({ email, name, role: "member" });
     resetSignupFields();
-    setPage("profile");
-    setModal("");
+    loginSuccess(name);
     say("Demo-medlemskonto opprettet");
   } else {
-    setUser({ email, name: email.split("@")[0], role: "member" });
-    setPage("profile");
-    setModal("");
-    say("Logget inn som testmedlem");
+    loginFailed();
+    say("Feil e-post eller passord");
   }
 }
 
@@ -518,6 +626,7 @@ async function authSubmit(e) {
     }
     setPostTitle("");
     setPostBody("");
+    setShowPostForm(false);
     say("Innlegget er publisert og vises under Nyheter");
   }
   async function removePost(post) {
@@ -533,9 +642,15 @@ async function authSubmit(e) {
     setPosts(posts.filter((p) => p.id !== post.id));
     say("Innlegg slettet");
   }
-  async function createEvent(e) {
+  function createEvent(e) {
     e.preventDefault();
     if (!isAdmin || !eventTitle.trim()) return;
+    askConfirm(
+      `Publisere aktiviteten «${eventTitle.trim()}»?`,
+      doCreateEvent,
+    );
+  }
+  async function doCreateEvent() {
     if (hasApi) {
       try {
         const activity = await api.createActivity({
@@ -560,10 +675,14 @@ async function authSubmit(e) {
       setEvents([...events, item]);
     }
     setEventTitle("");
+    setShowEventForm(false);
     say("Aktiviteten er publisert");
   }
-  async function deleteEvent(ev) {
+  function deleteEvent(ev) {
     if (!isAdmin) return;
+    askConfirm(`Slette aktiviteten «${ev.title}»?`, () => doDeleteEvent(ev));
+  }
+  async function doDeleteEvent(ev) {
     if (hasApi && !String(ev.id).startsWith("seed-")) {
       try {
         await api.deleteActivity(ev.id);
@@ -614,6 +733,9 @@ async function authSubmit(e) {
       say("Kunne ikke hente påmeldte: " + err.message);
     }
   }
+  const topActivity =
+    adminStats.popularActivities.find((a) => Number(a.attendee_count) > 0) ||
+    null;
   const nav = [
     ["Hjem", "home"],
     ["Aktiviteter", "activities"],
@@ -631,7 +753,6 @@ async function authSubmit(e) {
         <div className={`splash-half splash-left${splashExiting ? " splash-exit" : ""}`}>
           <div className="splash-inner">
             <img src="/bush-logo.png" alt="BUSH" className="splash-logo" />
-            <div className="splash-progress">{splashProgress}%</div>
           </div>
         </div>
       )}
@@ -639,7 +760,22 @@ async function authSubmit(e) {
         <div className={`splash-half splash-right${splashExiting ? " splash-exit" : ""}`}>
           <div className="splash-inner">
             <img src="/bush-logo.png" alt="BUSH" className="splash-logo" />
-            <div className="splash-progress">{splashProgress}%</div>
+          </div>
+        </div>
+      )}
+      {loginSplash && (
+        <div className={`splash-half splash-left${loginSplash.exiting ? " splash-exit" : ""}`}>
+          <div className="splash-inner">
+            <div className="splash-greeting">Hei {loginSplash.name.split(" ")[0]}</div>
+            <div className="splash-progress">{loginSplash.progress}%</div>
+          </div>
+        </div>
+      )}
+      {loginSplash && (
+        <div className={`splash-half splash-right${loginSplash.exiting ? " splash-exit" : ""}`}>
+          <div className="splash-inner">
+            <div className="splash-greeting">Hei {loginSplash.name.split(" ")[0]}</div>
+            <div className="splash-progress">{loginSplash.progress}%</div>
           </div>
         </div>
       )}
@@ -665,7 +801,8 @@ async function authSubmit(e) {
               onClick={() => (user ? go("profile") : setModal("auth"))}
             >
               <UserRound size={17} />
-              <span>{user ? "Min side" : "Logg inn"}</span>
+              {!user && <span>Logg inn</span>}
+              {user && <span>{user.name.split(" ")[0]}</span>}
             </button>
             <button
               className="menu-toggle"
@@ -982,17 +1119,20 @@ async function authSubmit(e) {
       )}
       {page === "profile" && (
         <section className="page-section profile-page">
-          <div className="eyebrow">MIN SIDE</div>
           <h1>
-            Hei, <em>{user?.name || "medlem"}.</em>
+            Hei <em>{(user?.name || "der").split(" ")[0]}</em>!
           </h1>
           <p className="page-intro">
             Her finner du profilen og aktivitetene dine.
           </p>
           <div className="profile-panel">
             <div className="profile-heading">
-              <div className="avatar">
-                {(user?.name || "M").slice(0, 1).toUpperCase()}
+              <div
+                className={`avatar${avatarId ? ` avatar-${avatarId}` : ""}`}
+              >
+                {avatarId
+                  ? avatarPresets.find((a) => a.id === avatarId)?.emoji
+                  : (user?.name || "M").slice(0, 1).toUpperCase()}
               </div>
               <div>
                 <h2>{user?.name || user?.email}</h2>
@@ -1001,6 +1141,22 @@ async function authSubmit(e) {
                   {user?.phone ? ` · ${user.phone}` : ""}
                   {user?.birthDate ? ` · f. ${user.birthDate}` : ""}
                 </p>
+              </div>
+            </div>
+            <div className="avatar-picker">
+              <span className="avatar-picker-label">Velg profilbilde</span>
+              <div className="avatar-picker-grid">
+                {avatarPresets.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`avatar-swatch avatar-${a.id}${avatarId === a.id ? " selected" : ""}`}
+                    onClick={() => chooseAvatar(a.id)}
+                    aria-label={`Velg profilbilde ${a.id}`}
+                  >
+                    {a.emoji}
+                  </button>
+                ))}
               </div>
             </div>
             <div className="profile-actions">
@@ -1039,28 +1195,141 @@ async function authSubmit(e) {
                   <ShieldCheck size={15} /> Administrator
                 </span>
               </div>
-              <div className="admin-create">
-                <h3>Publiser nyhet</h3>
-                <form onSubmit={publishPost}>
-                  <input
-                    value={postTitle}
-                    onChange={(e) => setPostTitle(e.target.value)}
-                    placeholder="Hovedtittel / overskrift"
-                    required
-                    maxLength={120}
-                  />
-                  <textarea
-                    value={postBody}
-                    onChange={(e) => setPostBody(e.target.value)}
-                    placeholder="Nyhetstekst ..."
-                    required
-                    maxLength={4000}
-                  />
-                  <button className="button button-orange">
-                    <Plus size={16} /> Publiser nyhet
-                  </button>
-                </form>
+
+              <div className="admin-stats-grid">
+                <div className="admin-stat-card">
+                  <span className="admin-stat-label">Medlemmer</span>
+                  <span className="admin-stat-value">
+                    {hasApi ? adminStats.memberCount : "–"}
+                  </span>
+                  <span className="admin-stat-sub">totalt registrert</span>
+                </div>
+                <div className="admin-stat-card">
+                  <span className="admin-stat-label">Aktiviteter</span>
+                  <span className="admin-stat-value">{events.length}</span>
+                  <span className="admin-stat-sub">publisert</span>
+                </div>
+                <div className="admin-stat-card">
+                  <span className="admin-stat-label">Nyheter</span>
+                  <span className="admin-stat-value">{posts.length}</span>
+                  <span className="admin-stat-sub">publisert</span>
+                </div>
+                <div className="admin-stat-card admin-stat-card-wide">
+                  <span className="admin-stat-label">
+                    Mest populære aktivitet
+                  </span>
+                  {topActivity ? (
+                    <>
+                      <span className="admin-stat-value admin-stat-value-sm">
+                        {topActivity.title}
+                      </span>
+                      <span className="admin-stat-sub">
+                        {topActivity.attendee_count} påmeldte · {topActivity.room}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="admin-stat-sub">
+                      Ingen påmeldinger ennå
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {hasApi && adminStats.members.length > 0 && (
+                <div className="admin-members">
+                  <h3>Nylig innmeldte</h3>
+                  {adminStats.members.slice(0, 6).map((m) => (
+                    <div className="admin-member-row" key={m.id}>
+                      <span>{m.full_name || "(uten navn)"}</span>
+                      <span className="muted">
+                        {new Date(m.created_at).toLocaleDateString("no-NO")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="admin-actions-row">
+                <button
+                  className="button button-orange"
+                  onClick={() => setShowPostForm((v) => !v)}
+                >
+                  <Plus size={16} /> {showPostForm ? "Lukk skjema" : "Ny nyhet"}
+                </button>
+                <button
+                  className="button button-outline-dark"
+                  onClick={() => setShowEventForm((v) => !v)}
+                >
+                  <Plus size={16} />{" "}
+                  {showEventForm ? "Lukk skjema" : "Ny aktivitet"}
+                </button>
+              </div>
+
+              {showPostForm && (
+                <div className="admin-create">
+                  <h3>Publiser nyhet</h3>
+                  <form onSubmit={publishPost}>
+                    <input
+                      value={postTitle}
+                      onChange={(e) => setPostTitle(e.target.value)}
+                      placeholder="Hovedtittel / overskrift"
+                      required
+                      maxLength={120}
+                    />
+                    <textarea
+                      value={postBody}
+                      onChange={(e) => setPostBody(e.target.value)}
+                      placeholder="Nyhetstekst ..."
+                      required
+                      maxLength={4000}
+                    />
+                    <button className="button button-orange">
+                      <Plus size={16} /> Publiser nyhet
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {showEventForm && (
+                <div className="admin-create">
+                  <h3>Legg til aktivitet</h3>
+                  <form onSubmit={createEvent}>
+                    <input
+                      value={eventTitle}
+                      onChange={(e) => setEventTitle(e.target.value)}
+                      placeholder="Aktivitetens navn"
+                      required
+                      maxLength={100}
+                    />
+                    <select
+                      value={eventRoom}
+                      onChange={(e) => setEventRoom(e.target.value)}
+                    >
+                      {rooms.map((r) => (
+                        <option key={r[0]}>{r[0]}</option>
+                      ))}
+                    </select>
+                    <div className="date-time-row">
+                      <input
+                        type="date"
+                        value={eventDate}
+                        onChange={(e) => setEventDate(e.target.value)}
+                        required
+                      />
+                      <input
+                        type="time"
+                        value={eventTime}
+                        onChange={(e) => setEventTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <button className="button button-orange">
+                      <Plus size={16} /> Publiser aktivitet
+                    </button>
+                  </form>
+                </div>
+              )}
+
               <div className="admin-posts">
                 <h3>Publiserte nyheter ({posts.length})</h3>
                 {posts.map((p) => (
@@ -1082,43 +1351,6 @@ async function authSubmit(e) {
                     </button>
                   </div>
                 ))}
-              </div>
-              <div className="admin-create">
-                <h3>Legg til aktivitet</h3>
-                <form onSubmit={createEvent}>
-                  <input
-                    value={eventTitle}
-                    onChange={(e) => setEventTitle(e.target.value)}
-                    placeholder="Aktivitetens navn"
-                    required
-                    maxLength={100}
-                  />
-                  <select
-                    value={eventRoom}
-                    onChange={(e) => setEventRoom(e.target.value)}
-                  >
-                    {rooms.map((r) => (
-                      <option key={r[0]}>{r[0]}</option>
-                    ))}
-                  </select>
-                  <div className="date-time-row">
-                    <input
-                      type="date"
-                      value={eventDate}
-                      onChange={(e) => setEventDate(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="time"
-                      value={eventTime}
-                      onChange={(e) => setEventTime(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <button className="button button-orange">
-                    <Plus size={16} /> Publiser aktivitet
-                  </button>
-                </form>
               </div>
               <div className="admin-posts">
                 <h3>Aktiviteter ({events.length})</h3>
@@ -1214,7 +1446,26 @@ async function authSubmit(e) {
             >
               <X />
             </button>
-            {modal === "auth" ? (
+            {modal === "confirm" && confirmState ? (
+              <>
+                <span className="eyebrow">BEKREFT</span>
+                <h2>Er du sikker?</h2>
+                <p className="page-intro confirm-message">
+                  {confirmState.message}
+                </p>
+                <div className="confirm-actions">
+                  <button
+                    className="button button-outline-dark"
+                    onClick={closeConfirm}
+                  >
+                    Avbryt
+                  </button>
+                  <button className="button button-orange" onClick={runConfirm}>
+                    Ja, fortsett
+                  </button>
+                </div>
+              </>
+            ) : modal === "auth" ? (
               <>
                 <span className="eyebrow">MEDLEMSKAP</span>
                 <h2>{authMode === "login" ? "Logg inn" : "Bli medlem"}</h2>

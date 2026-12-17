@@ -46,4 +46,6 @@ export const api = {
   book: (activityId) => request(`/api/activities/${activityId}/book`, { method: "POST" }),
   getRoster: (activityId) => request(`/api/activities/${activityId}/roster`),
   getMyBookings: () => request("/api/bookings/me"),
+
+  getAdminStats: () => request("/api/admin/stats"),
 };

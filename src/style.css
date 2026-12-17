@@ -109,6 +109,13 @@ a:focus-visible {
   width: 210px;
   object-fit: contain;
 }
+.splash-greeting {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 40px;
+  color: var(--orange2);
+  letter-spacing: -0.02em;
+}
 .splash-progress {
   font-family: var(--display);
   font-weight: 700;
@@ -126,6 +133,9 @@ a:focus-visible {
 @media (max-width: 720px) {
   .splash-logo {
     width: 150px;
+  }
+  .splash-greeting {
+    font-size: 28px;
   }
   .splash-progress {
     font-size: 32px;
@@ -544,6 +554,27 @@ a:focus-visible {
   transform: translate(3px, -3px);
   color: var(--orange);
 }
+.room-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--ring-angle),
+    transparent 0deg 300deg,
+    var(--orange2) 330deg,
+    var(--orange) 345deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: ringSpin 2.6s infinite linear;
+}
 
 /* Homepage "Hva har du lyst til?" swipe carousel */
 .rooms-section {
@@ -808,6 +839,86 @@ footer span {
   display: grid;
   place-items: center;
   font: 600 25px var(--display);
+  flex-shrink: 0;
+}
+.avatar[class*="avatar-"] {
+  font-size: 27px;
+  background-size: 200% 200%;
+  animation:
+    avatarGradient 4s ease infinite,
+    avatarPulse 2.2s ease-in-out infinite;
+}
+.avatar-orange {
+  background-image: linear-gradient(135deg, var(--orange), var(--orange2));
+}
+.avatar-blue {
+  background-image: linear-gradient(135deg, #2d7dd2, #86c5f0);
+}
+.avatar-green {
+  background-image: linear-gradient(135deg, #3a9d5d, #8ce0ab);
+}
+.avatar-pink {
+  background-image: linear-gradient(135deg, #d94f91, #f7a8d0);
+}
+.avatar-purple {
+  background-image: linear-gradient(135deg, #7b4fd9, #c5a8f7);
+}
+.avatar-yellow {
+  background-image: linear-gradient(135deg, #e0b400, #ffe066);
+}
+@keyframes avatarGradient {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+@keyframes avatarPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+.avatar-picker {
+  margin-top: 24px;
+}
+.avatar-picker-label {
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9a8f82;
+  margin-bottom: 10px;
+}
+.avatar-picker-grid {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.avatar-swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  border: 2px solid transparent;
+  background-size: 200% 200%;
+  animation: avatarGradient 4s ease infinite;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
+}
+.avatar-swatch:hover {
+  transform: scale(1.1);
+}
+.avatar-swatch.selected {
+  border-color: #1b1b1b;
 }
 .profile-heading h2 {
   margin: 0 0 6px;
@@ -855,6 +966,69 @@ footer span {
 .admin-tabs span:first-child {
   color: var(--orange);
   font-weight: 700;
+}
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 24px 0;
+}
+.admin-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #e2d8cf;
+}
+.admin-stat-card-wide {
+  grid-column: span 2;
+}
+.admin-stat-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a8f82;
+}
+.admin-stat-value {
+  font: 600 32px var(--display);
+  letter-spacing: -0.03em;
+}
+.admin-stat-value-sm {
+  font-size: 19px;
+}
+.admin-stat-sub {
+  font-size: 12px;
+  color: #847b72;
+}
+.admin-members {
+  padding: 18px 0;
+  border-top: 1px solid #ded4c9;
+}
+.admin-members h3 {
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+.admin-member-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 13px;
+  border-bottom: 1px solid #efe6db;
+}
+.admin-actions-row {
+  display: flex;
+  gap: 12px;
+  padding: 20px 0;
+  border-top: 1px solid #ded4c9;
+}
+.confirm-message {
+  margin: 0 0 28px;
+}
+.confirm-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
 }
 .admin-create {
   padding: 20px 0;
@@ -1234,6 +1408,15 @@ footer span {
   .admin-tabs {
     gap: 16px;
     font-size: 11px;
+  }
+  .admin-stats-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .admin-stat-card-wide {
+    grid-column: span 2;
+  }
+  .admin-actions-row {
+    flex-wrap: wrap;
   }
   .profile-actions {
     flex-wrap: wrap;
