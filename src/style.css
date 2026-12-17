@@ -1022,7 +1022,8 @@ footer span {
   padding: 20px 0;
   border-top: 1px solid #ded4c9;
 }
-.confirm-message {
+.confirm-message,
+.app-modal-text {
   margin: 0 0 28px;
 }
 .confirm-actions {

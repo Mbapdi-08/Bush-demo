@@ -14,6 +14,7 @@ import {
   Newspaper,
   MapPin,
   Clock,
+  Smartphone,
 } from "lucide-react";
 import "./style.css";
 const DEMO_ADMIN_EMAIL = "admin@bush.demo";
@@ -859,6 +860,15 @@ async function authSubmit(e) {
                 >
                   <span className="button-label">Logg inn</span>
                 </button>
+                <button
+                  className="button button-outline button-glow"
+                  onMouseMove={handleGlowMouseMove}
+                  onClick={() => setModal("app")}
+                >
+                  <span className="button-label">
+                    <Smartphone size={17} /> Last ned appen
+                  </span>
+                </button>
               </div>
             </div>
           </section>
@@ -1452,6 +1462,22 @@ async function authSubmit(e) {
                     Ja, fortsett
                   </button>
                 </div>
+              </>
+            ) : modal === "app" ? (
+              <>
+                <span className="eyebrow">BUSH-APPEN</span>
+                <h2>Last ned appen</h2>
+                <p className="page-intro app-modal-text">
+                  Appen er under utvikling og er ikke klar ennå. Vi jobber med
+                  å lage en app slik at du enklere kan følge med på BUSH –
+                  den kommer her så snart den er klar!
+                </p>
+                <button
+                  className="button button-orange"
+                  onClick={() => setModal("")}
+                >
+                  Greit, jeg venter <ArrowUpRight />
+                </button>
               </>
             ) : modal === "auth" ? (
               <>
